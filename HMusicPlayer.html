@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        :root {
+            --bg-main: #fcfcfc;
+            --glass: rgba(255, 255, 255, 0.92);
+            --primary: #FF4B4B;
+            --primary-glow: rgba(255, 75, 75, 0.3);
+            --persistent-glow: 0 0 12px rgba(255, 75, 75, 0.25);
+            --text: #1d1d1f;
+            --border: rgba(255, 75, 75, 0.25);
+        }
+
+        * { box-sizing: border-box; outline: none; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        body { margin: 0; padding: 0; font-family: 'Inter', sans-serif; background: var(--bg-main); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+        header {
+            padding: 12px 30px; background: var(--glass); backdrop-filter: blur(20px);
+            display: flex; align-items: center; justify-content: space-between;
+            border-bottom: 1px solid var(--border); z-index: 100;
+        }
+
+        .logo { font-weight: 900; color: var(--primary); font-size: 22px; letter-spacing: -1px; }
+
+        .search-box {
+            width: 320px; display: flex; align-items: center; background: white; border-radius: 14px;
+            border: 2px solid var(--border); padding: 4px 12px; box-shadow: var(--persistent-glow);
+        }
+        .search-box:focus-within { box-shadow: 0 0 18px rgba(255, 75, 75, 0.5); border-color: var(--primary); }
+        .search-box input { border: none; flex: 1; font-size: 14px; padding: 8px; color: var(--text); background: transparent; }
+
+        .mobile-toggle-btn {
+            display: none; width: 40px; height: 40px; background: white; border: 2px solid var(--border);
+            border-radius: 10px; cursor: pointer; align-items: center; justify-content: center; color: var(--primary);
+            margin-right: 10px;
+        }
+
+        .focusable { border: 3px solid transparent; }
+        .focusable[data-focused="true"] {
+            border-color: var(--primary) !important;
+            box-shadow: 0 0 25px var(--primary-glow) !important;
+            transform: scale(1.03); z-index: 10;
+        }
+        .is-playing { background: #fff5f5 !important; border: 2px solid var(--primary) !important; }
+
+        main {
+            flex: 1; overflow-y: auto; padding: 25px;
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 25px; scroll-behavior: smooth; padding-bottom: 200px;
+        }
+
+        main.list-view { display: flex; flex-direction: column; gap: 12px; padding: 15px; }
+        main.list-view .track-card { display: flex; align-items: center; gap: 15px; padding: 10px; }
+        main.list-view .track-card img { width: 65px; height: 65px; flex-shrink: 0; }
+        main.list-view .track-card .title { -webkit-line-clamp: 1; margin-top: 0; font-size: 15px; }
+
+        .track-card { background: white; border-radius: 20px; padding: 15px; cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,0.04); }
+        .track-card img { width: 100%; aspect-ratio: 1; border-radius: 14px; object-fit: cover; }
+        .track-card .title { font-weight: 700; margin-top: 10px; font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+        .player-bar {
+            position: fixed; bottom: 20px; left: 20px; right: 20px;
+            height: 140px; background: var(--glass);
+            backdrop-filter: blur(30px); border-radius: 25px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 15px 25px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.1); border: 1px solid rgba(255,255,255,0.5);
+            z-index: 1000;
+        }
+
+        .neat-info {
+            width: 100%; max-width: 600px; display: flex; align-items: center; justify-content: center; gap: 12px;
+            margin-bottom: 12px; opacity: 0; transition: opacity 0.4s ease;
+        }
+        .neat-info.active { opacity: 1; }
+        .neat-info img { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; border: 1px solid var(--border); }
+        .neat-info span { font-size: 14px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .controls-center { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+        .btn-row { display: flex; align-items: center; gap: 15px; }
+        .circle-btn { width: 44px; height: 44px; border-radius: 50%; border: none; background: white; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .play-main { background: var(--primary); fill: white; width: 55px; height: 55px; }
+
+        .seek-wrap { width: 100%; max-width: 600px; display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 700; }
+        .seek-bar { flex: 1; height: 6px; background: rgba(0,0,0,0.1); border-radius: 3px; position: relative; cursor: pointer; overflow: hidden; }
+        .seek-fill { height: 100%; background: var(--primary); width: 0%; }
+
+        #fullPlayer { position: fixed; inset: 0; background: white; z-index: 2000; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 40px; }
+        .modal-art { width: 420px; max-width: 80%; aspect-ratio: 1; border-radius: 35px; overflow: hidden; }
+        .modal-art img { width: 100%; height: 100%; object-fit: cover; }
+
+        @media (max-width: 768px) {
+            .mobile-toggle-btn { display: flex; }
+            .search-box { width: 180px; }
+            .player-bar { bottom: 0 !important; left: 0 !important; right: 0 !important; border-radius: 0 !important; height: 160px !important; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">Humble PlayTube</div>
+    <div style="display: flex; align-items: center;">
+        <button class="mobile-toggle-btn focusable" onclick="toggleView()" id="viewToggle">
+            <svg id="toggleIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+        </button>
+        <div class="search-box focusable" id="searchFocus">
+            <input type="text" id="searchInput" placeholder="Search artistes or tracks..." onkeydown="if(event.key==='Enter') performSearch()">
+            <button class="search-icon" onclick="performSearch()" style="background:none; border:none; color:var(--primary); cursor:pointer;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            </button>
+        </div>
+    </div>
+</header>
+
+<main id="resultsGrid"></main>
+
+<div class="player-bar">
+    <div id="neatHeader" class="neat-info">
+        <img id="hThumb" src="">
+        <span id="hTitle"></span>
+    </div>
+    <div class="controls-center">
+        <div class="btn-row" id="playerControlsRow">
+            <button class="circle-btn focusable" onclick="skip(-10)">-10</button>
+            <button class="circle-btn focusable" onclick="smartPrev()">⏮</button>
+            <button class="circle-btn play-main focusable" onclick="togglePlay()">
+                <svg id="playIcon" width="28" height="28" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+            <button class="circle-btn focusable" onclick="nextTrack()">⏭</button>
+            <button class="circle-btn focusable" onclick="skip(10)">+10</button>
+            <button class="circle-btn focusable" onclick="openFullPlayer()">⛶</button>
+        </div>
+        <div class="seek-wrap">
+            <span id="curTime">0:00</span>
+            <div class="seek-bar focusable" id="seekFocus" onclick="seek(event)"><div class="seek-fill" id="seekFill"></div></div>
+            <span id="remTime">0:00</span>
+        </div>
+    </div>
+</div>
+
+<div id="fullPlayer">
+    <div class="modal-art focusable" onclick="togglePlay()"><img id="fullArt" src=""></div>
+    <h2 id="fullTitle" style="margin: 25px 0; text-align:center; max-width:85%; font-weight:800;"></h2>
+    <div class="btn-row">
+        <button class="circle-btn focusable" onclick="smartPrev()">⏮</button>
+        <button class="circle-btn play-main focusable" style="width:75px; height:75px;" onclick="togglePlay()">
+            <svg id="modalPlayIcon" width="32" height="32" viewBox="0 0 24 24" fill="white"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="circle-btn focusable" onclick="nextTrack()">⏭</button>
+        <button class="circle-btn focusable" onclick="closeFullPlayer()">✕</button>
+    </div>
+</div>
+
+<div id="yt-engine" style="position:fixed; left:-999px;"></div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+    const API_KEY = 'AIzaSyBFq5LUSl7oV9tYp1E4vdzps3zcOwYbjd8';
+    let player, timer, currentList = [], currentIndex = 0, focusIdx = 0, isModal = false, isLoading = false, loadedIds = new Set();
+    let trendToggle = true;
+
+    function onYouTubeIframeAPIReady() {
+        player = new YT.Player('yt-engine', { events: { 'onStateChange': onStateChange, 'onReady': init } });
+    }
+
+    function init() { fetchMixedTrends(); setupEndlessScroll(); }
+
+    function toggleView() {
+        const grid = document.getElementById('resultsGrid');
+        const icon = document.getElementById('toggleIcon');
+        grid.classList.toggle('list-view');
+        
+        if(grid.classList.contains('list-view')) {
+            icon.innerHTML = '<line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line>';
+        } else {
+            icon.innerHTML = '<rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect>';
+        }
+    }
+
+    async function fetchMixedTrends() {
+        if(isLoading) return;
+        isLoading = true;
+        const code = trendToggle ? 'JM' : 'US';
+        trendToggle = !trendToggle;
+        
+        try {
+            const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&maxResults=30&regionCode=${code}&videoCategoryId=10&key=${API_KEY}`);
+            const data = await res.json();
+            render(data.items, true);
+        } catch(e){}
+        isLoading = false;
+    }
+
+    function setupEndlessScroll() {
+        const m = document.querySelector('main');
+        m.addEventListener('scroll', () => {
+            if (m.scrollTop + m.clientHeight >= m.scrollHeight - 800) {
+                if(document.getElementById('searchInput').value) performSearch(true); else fetchMixedTrends();
+            }
+        });
+    }
+
+    function render(items, append) {
+        const grid = document.getElementById('resultsGrid');
+        if(!append) { grid.innerHTML = ''; currentList = []; loadedIds.clear(); }
+        items.forEach((item) => {
+            const id = item.id.videoId || item.id;
+            if(loadedIds.has(id)) return;
+            loadedIds.add(id);
+            currentList.push(item);
+            const i = currentList.length - 1;
+            const card = document.createElement('div');
+            card.className = 'track-card focusable';
+            card.id = `track-${i}`;
+            card.onclick = () => playTrack(i);
+            card.innerHTML = `<img src="${item.snippet.thumbnails.high.url}"><div class="title">${item.snippet.title}</div>`;
+            grid.appendChild(card);
+        });
+        updateFocus();
+    }
+
+    async function performSearch(isAppend = false) {
+        const q = document.getElementById('searchInput').value;
+        if(!q) return;
+        isLoading = true;
+        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&q=${encodeURIComponent(q)}&type=video&videoCategoryId=10&maxResults=50&key=${API_KEY}`);
+        const data = await res.json();
+        render(data.items, isAppend);
+        if(!isAppend) document.getElementById('searchInput').blur();
+        isLoading = false;
+    }
+
+    function playTrack(idx) {
+        currentIndex = idx;
+        const item = currentList[idx];
+        player.loadVideoById(item.id.videoId || item.id);
+        const header = document.getElementById('neatHeader');
+        document.getElementById('hThumb').src = item.snippet.thumbnails.default.url;
+        document.getElementById('hTitle').innerText = item.snippet.title;
+        header.classList.add('active');
+        document.getElementById('fullTitle').innerText = item.snippet.title;
+        document.getElementById('fullArt').src = item.snippet.thumbnails.high.url;
+        document.querySelectorAll('.track-card').forEach((c, i) => c.classList.toggle('is-playing', i === idx));
+    }
+
+    function togglePlay() { player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); }
+    function smartPrev() { player.getCurrentTime() > 10 ? player.seekTo(0) : prevTrack(); }
+    function nextTrack() { if(currentIndex < currentList.length-1) playTrack(currentIndex+1); }
+    function prevTrack() { if(currentIndex > 0) playTrack(currentIndex-1); }
+    function skip(sec) { player.seekTo(player.getCurrentTime() + sec); }
+
+    function onStateChange(e) {
+        const pI = document.getElementById('playIcon'), mI = document.getElementById('modalPlayIcon');
+        const pause = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+        const play = '<path d="M8 5v14l11-7z"/>';
+        if (e.data === 1) { pI.innerHTML = pause; mI.innerHTML = pause; startTimer(); }
+        else { pI.innerHTML = play; mI.innerHTML = play; }
+        if (e.data === 0) nextTrack();
+    }
+
+    function startTimer() {
+        clearInterval(timer);
+        timer = setInterval(() => {
+            const cur = player.getCurrentTime(), dur = player.getDuration();
+            document.getElementById('curTime').innerText = formatTime(cur);
+            document.getElementById('remTime').innerText = "-" + formatTime(dur - cur);
+            document.getElementById('seekFill').style.width = (cur/dur*100) + '%';
+        }, 1000);
+    }
+
+    function formatTime(s) { const m = Math.floor(s/60), sc = Math.floor(s%60); return `${m}:${sc < 10 ? '0'+sc : sc}`; }
+    function seek(e) {
+        const rect = document.getElementById('seekFocus').getBoundingClientRect();
+        player.seekTo(player.getDuration() * ((e.clientX - rect.left) / rect.width));
+    }
+
+    function openFullPlayer() { isModal = true; document.getElementById('fullPlayer').style.display = 'flex'; focusIdx = 0; updateFocus(); }
+    function closeFullPlayer() { isModal = false; document.getElementById('fullPlayer').style.display = 'none'; focusIdx = 1; updateFocus(); }
+
+    function updateFocus() {
+        const all = isModal ? document.querySelectorAll('#fullPlayer .focusable') : document.querySelectorAll('.focusable');
+        all.forEach((el, i) => el.setAttribute('data-focused', i === focusIdx));
+        const active = all[focusIdx];
+        if(active && !isModal && active.id !== 'searchFocus') active.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    window.addEventListener('keydown', (e) => {
+        const typing = document.activeElement.id === 'searchInput';
+        const all = isModal ? document.querySelectorAll('#fullPlayer .focusable') : document.querySelectorAll('.focusable');
+        const isList = document.getElementById('resultsGrid').classList.contains('list-view');
+
+        if (e.key === 'Escape' || e.key === 'Backspace') {
+            if (typing) return;
+            e.preventDefault();
+            if (isModal) closeFullPlayer();
+            else {
+                const ctrls = document.getElementById('playerControlsRow').querySelector('.focusable');
+                focusIdx = Array.from(all).indexOf(ctrls);
+                updateFocus();
+            }
+            return;
+        }
+
+        if (typing) return;
+
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if(all[focusIdx].id === 'searchFocus') document.getElementById('searchInput').focus();
+            else all[focusIdx].click();
+        }
+        
+        if (e.key === 'ArrowRight') {
+            if(all[focusIdx].id === 'seekFocus') skip(10); else focusIdx = Math.min(focusIdx + 1, all.length - 1);
+        }
+        if (e.key === 'ArrowLeft') {
+            if(all[focusIdx].id === 'seekFocus') skip(-10); else focusIdx = Math.max(focusIdx - 1, 0);
+        }
+        
+        if (e.key === 'ArrowDown') {
+            // If in list view, move by 1. If in grid, move by 4.
+            const jump = isList ? 1 : 4;
+            focusIdx = Math.min(focusIdx + jump, all.length - 1);
+        }
+        if (e.key === 'ArrowUp') {
+            const jump = isList ? 1 : 4;
+            focusIdx = Math.max(focusIdx - jump, 0);
+        }
+        updateFocus();
+    });
+</script>
+</body>
+</html>
